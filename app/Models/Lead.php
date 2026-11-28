@@ -7,6 +7,7 @@ use App\LeadStatus;
 use App\Models\Concerns\FlushesReportCache;
 use App\Services\LeadNormalizationService;
 use App\Services\LeadStateResolver;
+use App\Support\CountryRegions;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -87,6 +88,10 @@ class Lead extends Model
             $this->normalized_company_name = app(LeadNormalizationService::class)->normalize(['company_name' => $this->company_name])['normalized_company_name'];
         }
 
+        if ($loaded('country', 'country_code')) {
+            $this->syncCountryNameWithCode();
+        }
+
         $location = ['city', 'raw_city', 'state_province', 'country', 'country_code'];
         if ($loaded(...$location) && (! $this->exists || $this->isDirty($location))) {
             app(LeadStateResolver::class)->normalize($this);
@@ -106,6 +111,24 @@ class Lead extends Model
         }
         if ($derived !== null) {
             $this->data_source = $derived;
+        }
+    }
+
+    /**
+     * The lead form only edits the country code, so a changed code (or a
+     * missing name) takes the code's country name; otherwise the Location
+     * column keeps showing the old country, e.g. "Buenos Aires, Chile" after
+     * the code was corrected to AR. A name set alongside the code is kept.
+     */
+    private function syncCountryNameWithCode(): void
+    {
+        $name = CountryRegions::COUNTRIES[strtoupper((string) $this->country_code)]['name'] ?? null;
+        if ($name === null) {
+            return;
+        }
+
+        if ($this->isPlaceholder($this->country) || ($this->isDirty('country_code') && ! $this->isDirty('country'))) {
+            $this->country = $name;
         }
     }
 

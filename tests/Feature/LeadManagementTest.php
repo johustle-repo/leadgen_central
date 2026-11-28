@@ -3,6 +3,8 @@
 use App\Models\AuditLog;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\CountryRegions;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('loads the displayed company count with the create and edit forms', function () {
@@ -18,6 +20,21 @@ it('loads the displayed company count with the create and edit forms', function 
             ->where('companyContactCount.count', 2));
     $this->get(route('leads.edit', $leads->first()))
         ->assertInertia(fn (Assert $page) => $page->where('companyContactCount.count', 2));
+});
+
+it('offers every country sorted by name for the create and edit country dropdown', function () {
+    $agent = User::factory()->create();
+    $lead = Lead::factory()->for($agent, 'agent')->create();
+    $countryCount = count(CountryRegions::COUNTRIES);
+
+    $this->actingAs($agent)->get(route('leads.create'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('countries', $countryCount)
+            ->where('countries.0', ['code' => 'AF', 'name' => 'Afghanistan']));
+    $this->get(route('leads.edit', $lead))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('countries', $countryCount)
+            ->where('countries', fn ($countries) => collect($countries)->contains(['code' => 'AR', 'name' => 'Argentina'])));
 });
 
 it('refreshes the count from the company currently typed in the form without returning form defaults', function () {
@@ -721,6 +738,37 @@ it('propagates the company location to every other contact at the same company w
         'import_trades' => 'Scaffolding',
         'email' => 'sibling@acme.test',
     ])->and($otherCompany->refresh()->only(['city', 'country_code']))->toBe(['city' => 'Austin', 'country_code' => 'US']);
+});
+
+it('renames the country of the lead and its company contacts when the country code changes', function () {
+    $agent = User::factory()->create();
+    $lead = Lead::factory()->for($agent, 'agent')->create([
+        'company_name' => 'HCI Industrial', 'normalized_company_name' => 'hci industrial',
+        'city' => 'Buenos Aires', 'country' => 'Chile', 'country_code' => 'CL',
+    ]);
+    $sibling = Lead::factory()->for($agent, 'agent')->create([
+        'normalized_company_name' => 'hci industrial', 'city' => 'Buenos Aires', 'country' => 'Chile', 'country_code' => 'CL',
+    ]);
+
+    $this->actingAs($agent)->put(route('leads.update', $lead), [
+        'company_name' => 'HCI Industrial',
+        'city' => 'Buenos Aires',
+        'country_code' => 'AR',
+    ])->assertSessionHasNoErrors();
+
+    expect($lead->refresh()->only(['country', 'country_code']))->toBe(['country' => 'Argentina', 'country_code' => 'AR'])
+        ->and($sibling->refresh()->only(['country', 'country_code']))->toBe(['country' => 'Argentina', 'country_code' => 'AR']);
+});
+
+it('repairs stored country names that contradict the country code', function () {
+    $mismatched = Lead::factory()->create(['country' => 'Chile', 'country_code' => 'CL']);
+    $unknownName = Lead::factory()->create(['country' => 'Somewhere', 'country_code' => 'CL']);
+    DB::table('leads')->where('id', $mismatched->id)->update(['country_code' => 'AR']);
+
+    (require database_path('migrations/2026_11_28_014757_sync_lead_country_names_with_country_codes.php'))->up();
+
+    expect($mismatched->refresh()->country)->toBe('Argentina')
+        ->and($unknownName->refresh()->country)->toBe('Somewhere');
 });
 
 it('keeps a contact\'s LinkedIn when a company-wide field is synced to it', function () {
