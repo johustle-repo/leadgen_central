@@ -15,6 +15,7 @@ use App\Services\LeadBulkDeletion;
 use App\Services\LeadCreator;
 use App\Services\LeadNormalizationService;
 use App\Services\TimezoneReferenceResolver;
+use App\Support\CountryRegions;
 use App\Support\LeadReportDimensions;
 use App\UserRole;
 use Illuminate\Http\JsonResponse;
@@ -247,7 +248,7 @@ class LeadController extends Controller
             'linkedin_url' => '',
         ];
 
-        return Inertia::render('leads/form', ['companyContactCount' => fn (): array => $this->formCompanyContactCount($request, $defaults['company_name'] ?? '', $defaults['agent_id'] ?? null), 'lead' => null, 'defaults' => $defaults, 'formVersion' => $latestLead === null ? 0 : $latestLead->id, 'agents' => $request->user()->canViewAllLeads() ? User::where('role', UserRole::Agent)->where('status', 'active')->orderBy('name')->get(['id', 'name']) : []]);
+        return Inertia::render('leads/form', ['countries' => CountryRegions::options(), 'companyContactCount' => fn (): array => $this->formCompanyContactCount($request, $defaults['company_name'] ?? '', $defaults['agent_id'] ?? null), 'lead' => null, 'defaults' => $defaults, 'formVersion' => $latestLead === null ? 0 : $latestLead->id, 'agents' => $request->user()->canViewAllLeads() ? User::where('role', UserRole::Agent)->where('status', 'active')->orderBy('name')->get(['id', 'name']) : []]);
     }
 
     /**
@@ -314,7 +315,7 @@ class LeadController extends Controller
                 ?? $companyContacts()->orderBy('created_at')->orderBy('id')->first(['id']);
         }
 
-        return Inertia::render('leads/form', ['companyContactCount' => fn (): array => $this->formCompanyContactCount($request, $lead->company_name, $lead->agent_id), 'lead' => $lead, 'defaults' => [], 'formVersion' => $lead->id, 'agents' => $request->user()->canViewAllLeads() ? User::where('role', UserRole::Agent)->where('status', 'active')->orderBy('name')->get(['id', 'name']) : [], 'changeHistory' => $changeHistory, 'nextLeadId' => $nextLead?->id, 'canUpdate' => $request->user()->can('update', $lead)]);
+        return Inertia::render('leads/form', ['countries' => CountryRegions::options(), 'companyContactCount' => fn (): array => $this->formCompanyContactCount($request, $lead->company_name, $lead->agent_id), 'lead' => $lead, 'defaults' => [], 'formVersion' => $lead->id, 'agents' => $request->user()->canViewAllLeads() ? User::where('role', UserRole::Agent)->where('status', 'active')->orderBy('name')->get(['id', 'name']) : [], 'changeHistory' => $changeHistory, 'nextLeadId' => $nextLead?->id, 'canUpdate' => $request->user()->can('update', $lead)]);
     }
 
     /**

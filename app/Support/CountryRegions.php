@@ -280,4 +280,18 @@ class CountryRegions
 
         return $index[mb_strtolower(trim($name))] ?? null;
     }
+
+    /**
+     * Every country as a code/name pair sorted by name, for country pickers
+     * such as the lead form's Country dropdown.
+     *
+     * @return list<array{code: string, name: string}>
+     */
+    public static function options(): array
+    {
+        $options = array_map(fn (string $code, array $country): array => ['code' => $code, 'name' => $country['name']], array_keys(self::COUNTRIES), self::COUNTRIES);
+        usort($options, fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+
+        return $options;
+    }
 }

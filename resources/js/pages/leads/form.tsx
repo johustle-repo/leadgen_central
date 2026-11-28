@@ -208,6 +208,66 @@ function DataSourceSelect({
         </>
     );
 }
+type CountryOption = { code: string; name: string };
+const NO_COUNTRY = '__none__';
+
+/**
+ * Country picker that submits the ISO code (country_code). A saved code
+ * missing from the list stays selectable so editing a lead never drops it.
+ */
+function CountrySelect({
+    id,
+    name,
+    defaultValue,
+    countries,
+    onValueChange,
+}: {
+    id: string;
+    name: string;
+    defaultValue: string;
+    countries: CountryOption[];
+    onValueChange?: (value: string) => void;
+}) {
+    const saved = isPlaceholder(defaultValue)
+        ? ''
+        : defaultValue.trim().toUpperCase();
+    const [value, setValue] = useState(saved || NO_COUNTRY);
+    const options =
+        saved && !countries.some((country) => country.code === saved)
+            ? [{ code: saved, name: saved }, ...countries]
+            : countries;
+
+    const handleValueChange = (next: string) => {
+        setValue(next);
+        onValueChange?.(next === NO_COUNTRY ? '' : next);
+    };
+
+    return (
+        <>
+            <input
+                type="hidden"
+                name={name}
+                value={value === NO_COUNTRY ? '' : value}
+            />
+            <Select value={value} onValueChange={handleValueChange}>
+                <SelectTrigger id={id} className="mt-2 w-full">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                    <SelectItem value={NO_COUNTRY}>Select a country</SelectItem>
+                    {options.map((country) => (
+                        <SelectItem key={country.code} value={country.code}>
+                            {country.name === country.code
+                                ? country.code
+                                : `${country.name} (${country.code})`}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </>
+    );
+}
+
 type Lead = Record<string, string | number | null> & {
     id: number;
     company_name: string;
@@ -224,7 +284,7 @@ const fields = [
         requiredOnCreate: true,
     },
     { name: 'secondary_email', label: 'Secondary Email', type: 'email' },
-    { name: 'country_code', label: 'Country', maxLength: 2 },
+    { name: 'country_code', label: 'Country' },
     { name: 'city', label: 'City' },
     { name: 'import_trades', label: 'Import Trades' },
     { name: 'linkedin_url', label: 'LinkedIn', type: 'url' },
@@ -266,7 +326,9 @@ export default function LeadForm({
     changeHistory = [],
     nextLeadId = null,
     canUpdate = true,
+    countries,
 }: {
+    countries: CountryOption[];
     lead: Lead | null;
     defaults: Record<string, string | number | null>;
     formVersion: number;
@@ -493,6 +555,24 @@ export default function LeadForm({
                                                             }
                                                         />
                                                     ) : field.name ===
+                                                      'country_code' ? (
+                                                        <CountrySelect
+                                                            id={field.name}
+                                                            name={field.name}
+                                                            defaultValue={value}
+                                                            countries={
+                                                                countries
+                                                            }
+                                                            onValueChange={(
+                                                                next,
+                                                            ) =>
+                                                                updateDraftField(
+                                                                    field.name,
+                                                                    next,
+                                                                )
+                                                            }
+                                                        />
+                                                    ) : field.name ===
                                                       'data_source' ? (
                                                         <DataSourceSelect
                                                             id={field.name}
@@ -538,9 +618,6 @@ export default function LeadForm({
                                                             }
                                                             required={
                                                                 isRequired
-                                                            }
-                                                            maxLength={
-                                                                field.maxLength
                                                             }
                                                             onBlur={
                                                                 field.name ===
