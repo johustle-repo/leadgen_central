@@ -5,6 +5,7 @@ namespace App\Models;
 use App\LeadSource;
 use App\LeadStatus;
 use App\Models\Concerns\FlushesReportCache;
+use App\Services\DomainNormalizer;
 use App\Services\LeadNormalizationService;
 use App\Services\LeadStateResolver;
 use App\Support\CountryRegions;
@@ -71,7 +72,8 @@ class Lead extends Model
      * A US or Canadian lead's City holds its full state
      * or province name (see LeadStateResolver). A renamed company recomputes
      * its normalized name, so lookups such as the Add Lead contact count match
-     * it regardless of casing or punctuation.
+     * it regardless of casing or punctuation, and a changed website recomputes
+     * the domain the Leads list shows.
      *
      * Only fields loaded on this instance are considered, so saving a lead
      * fetched with a partial column list never blanks the columns it skipped.
@@ -86,6 +88,10 @@ class Lead extends Model
 
         if ($this->isDirty('company_name') && ! $this->isDirty('normalized_company_name')) {
             $this->normalized_company_name = app(LeadNormalizationService::class)->normalize(['company_name' => $this->company_name])['normalized_company_name'];
+        }
+
+        if ($this->isDirty('website') && ! $this->isDirty('website_domain')) {
+            $this->website_domain = app(DomainNormalizer::class)->domain($this->website);
         }
 
         if ($loaded('country', 'country_code')) {

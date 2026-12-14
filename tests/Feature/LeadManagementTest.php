@@ -76,6 +76,19 @@ it('counts a company renamed to capitals when the agent types it in lowercase', 
         ->assertJson(['count' => 1]);
 });
 
+it('recomputes the website domain when a lead is renamed and its website changed', function () {
+    $agent = User::factory()->create();
+    $lead = Lead::factory()->for($agent, 'agent')->create(['company_name' => 'Old Name', 'website' => 'https://old.test', 'website_domain' => 'old.test']);
+
+    $this->actingAs($agent)->put(route('leads.update', $lead), ['company_name' => 'New Name', 'website' => 'https://www.New-Site.test/about'])
+        ->assertSessionHasNoErrors();
+
+    expect($lead->refresh())
+        ->company_name->toBe('New Name')
+        ->website->toBe('https://www.New-Site.test/about')
+        ->website_domain->toBe('new-site.test');
+});
+
 it('returns zero contacts for a new or empty company', function (string $company) {
     $this->actingAs(User::factory()->create())
         ->getJson(route('leads.company-contact-count', ['company_name' => $company]))
