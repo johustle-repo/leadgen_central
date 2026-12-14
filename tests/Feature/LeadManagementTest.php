@@ -784,6 +784,17 @@ it('repairs stored country names that contradict the country code', function () 
         ->and($unknownName->refresh()->country)->toBe('Somewhere');
 });
 
+it('repairs website domains left stale by earlier website edits', function () {
+    $stale = Lead::factory()->create(['website' => 'https://www.new-site.test']);
+    $current = Lead::factory()->create(['website' => 'https://current.test']);
+    DB::table('leads')->where('id', $stale->id)->update(['website_domain' => 'old-site.test']);
+
+    (require database_path('migrations/2026_12_14_032233_sync_lead_website_domains_with_websites.php'))->up();
+
+    expect($stale->refresh()->website_domain)->toBe('new-site.test')
+        ->and($current->refresh()->website_domain)->toBe('current.test');
+});
+
 it('keeps a contact\'s LinkedIn when a company-wide field is synced to it', function () {
     $agent = User::factory()->create();
     $lead = Lead::factory()->for($agent, 'agent')->create(['company_name' => 'Acme Ventures', 'normalized_company_name' => 'acme ventures', 'import_trades' => 'Old']);
